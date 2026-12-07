@@ -1,0 +1,65 @@
+name: DevOps CI/CD & Monitoring Pipeline
+
+on:
+  push:
+    branches: [ "main" ]
+  pull_request:
+    branches: [ "main" ]
+
+env:
+  APP_ENV: production
+  IMAGE_NAME: abdullah-portfolio
+
+jobs:
+  ci-cd-monitor:
+    runs-on: ubuntu-latest
+
+    steps:
+      # 1. GitHub Checkout
+      - name: 1. Checkout Source Code from GitHub
+        uses: actions/checkout@v4
+
+      # 2. Build & Structure Verification
+      - name: 2. Build & Verify Project Structure
+        run: |
+          echo "Verifying essential project files..."
+          test -f index.html
+          test -f Dockerfile
+          test -f docker-compose.yml
+          test -d assets
+          echo "All core files and assets verified!"
+
+      # 3. Automated Testing (HTML & Syntax Check)
+      - name: 3. Run Automated HTML & Config Tests
+        run: |
+          echo "Running automated tests..."
+          grep -qi "<html" index.html
+          grep -qi "FROM nginx:alpine" Dockerfile
+          echo "Automated tests passed successfully!"
+
+      # 4. Docker Image Build & Container Run
+      - name: 4. Build Docker Image & Start Container
+        run: |
+          docker build -t ${{ env.IMAGE_NAME }}:latest .
+          docker run -d --name test-portfolio -p 8080:80 ${{ env.IMAGE_NAME }}:latest
+          sleep 3
+
+      # 5. Deployment Verification (Smoke Test)
+      - name: 5. Verify Container Deployment
+        run: |
+          docker ps
+          HTTP_STATUS=$(curl -s -o /dev/null -w "%{http_code}" http://localhost:8080)
+          echo "Deployment HTTP Status Code: $HTTP_STATUS"
+          if [ "$HTTP_STATUS" -ne 200 ]; then
+            echo "Deployment check failed!"
+            exit 1
+          fi
+
+      # 6. Monitoring, Logs & Observability
+      - name: 6. Observability & Container Logs Check
+        run: |
+          echo "=== Container Resource Stats ==="
+          docker stats --no-stream test-portfolio
+          echo "=== Nginx Access & Error Logs ==="
+          docker logs test-portfolio
+          docker stop test-portfolio
